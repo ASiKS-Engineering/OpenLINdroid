@@ -1,0 +1,4 @@
+- [ ] Implement length-aware framing in `LinProtocolEngine.kt`
+- [ ] Update `LinViewModel.kt` for tabular data mapping
+- [ ] Implement tabular UI in `MainActivity.kt`
+- [ ] Verify framing accuracy and UI alignment

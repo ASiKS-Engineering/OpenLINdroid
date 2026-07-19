@@ -25,7 +25,7 @@ class UsbLinManager(
     fun connect(baudRate: Int = 115200): Boolean {
         val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
         var attempts = 0
-        val maxAttempts = 3
+        val maxAttempts = 5
         
         while (attempts < maxAttempts) {
             attempts++
@@ -39,11 +39,11 @@ class UsbLinManager(
             val availableDrivers = prober.findAllDrivers(manager)
 
             if (availableDrivers.isEmpty()) {
+                onDebugMessage("No USB-Serial devices found")
                 if (attempts < maxAttempts) {
                     Thread.sleep(1000)
                     continue
                 }
-                onDebugMessage("No USB-Serial devices found")
                 return false
             }
 
@@ -53,24 +53,28 @@ class UsbLinManager(
             } ?: availableDrivers[0]
             
             if (!manager.hasPermission(driver.device)) {
+                onDebugMessage("No permission for device - requesting...")
                 requestPermission(driver.device)
-                return false
+                return false // Must wait for permission callback
             }
             
             connection = manager.openDevice(driver.device)
             if (connection == null) {
+                onDebugMessage("Opening device failed (connection is null)")
                 if (attempts < maxAttempts) {
-                    onDebugMessage("Opening device failed, retrying...")
                     Thread.sleep(1000)
                     continue
                 }
-                onDebugMessage("Opening device failed - check permissions")
                 return false
             }
 
             port = driver.ports[0]
             try {
                 port?.open(connection)
+                
+                // Settle time after opening
+                Thread.sleep(200)
+                
                 port?.setParameters(baudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
                 
                 // SmartLIN-USB V2.1 Interface Detection Mechanism
@@ -84,22 +88,36 @@ class UsbLinManager(
                 
                 val ctsState = port?.cts ?: false
                 if (ctsState) {
-                    onDebugMessage("SmartLIN-USB V2.1 detected correctly and ready for use")
+                    onDebugMessage("SmartLIN-USB V2.1 detected correctly (CTS is ON)")
                 } else {
-                    onDebugMessage("Warning: SmartLIN-USB V2.1 not detected (CTS is OFF)")
+                    onDebugMessage("Warning: SmartLIN-USB V2.1 handshake failed (CTS is OFF)")
+                    // We continue anyway as some clones might not support CTS reporting correctly
                 }
 
-                // Ensure RTS is ON for normal transceiver operation
+                // Ensure RTS is ON for data flow
                 port?.setRTS(true)
 
-                // Activate CP210x Event-Insertion (EMBED_EVENTS)
-                // This embeds the Line Status Register (LSR) into the data stream
-                // Request: 0x15, Value: 0x0001 (Enable), Type: 0x41 (Host-to-Device, Vendor, Interface)
-                val resEmbed = connection?.controlTransfer(0x41, 0x15, 0x01, 0, null, 0, 100)
-                if (resEmbed != null && resEmbed >= 0) {
-                    onDebugMessage("CP210x Event-Insertion activated")
-                } else {
-                    onDebugMessage("Warning: Failed to activate Event-Insertion")
+                // Activate CP210x Event-Insertion (Critical for LIN Break detection)
+                var eventInsertionSuccess = false
+                var eiAttempts = 0
+                val maxEiAttempts = 3
+                
+                while (eiAttempts < maxEiAttempts && !eventInsertionSuccess) {
+                    eiAttempts++
+                    // Revert to exact parameters that worked in user's log: 0x41, 0x15, 0x007D
+                    val resEmbed = connection?.controlTransfer(0x41, 0x15, 0x007D, 0, null, 0, 1000)
+                    
+                    if (resEmbed != null && resEmbed >= 0) {
+                        onDebugMessage("CP210x Event-Insertion activated (Value: 0x007D)")
+                        eventInsertionSuccess = true
+                    } else {
+                        onDebugMessage("Error: Failed to activate Event-Insertion (Attempt $eiAttempts/$maxEiAttempts, Result: $resEmbed)")
+                        if (eiAttempts < maxEiAttempts) Thread.sleep(200)
+                    }
+                }
+
+                if (!eventInsertionSuccess) {
+                    throw IOException("Could not activate Event-Insertion after $maxEiAttempts retries")
                 }
 
                 ioManager = SerialInputOutputManager(port, this)
@@ -108,12 +126,12 @@ class UsbLinManager(
                 onDebugMessage("Connected to ${driver.device.productName ?: "USB Device"} at $baudRate bps")
                 return true
             } catch (e: IOException) {
+                onDebugMessage("IO Error during init: ${e.message}")
+                close() // Clean up before retry
                 if (attempts < maxAttempts) {
-                    onDebugMessage("Connection error: ${e.message}, retrying...")
                     Thread.sleep(1000)
                     continue
                 }
-                onDebugMessage("Connection error: ${e.message}")
                 return false
             }
         }
