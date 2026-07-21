@@ -31,7 +31,7 @@ class LinViewModel(application: Application) : AndroidViewModel(application) {
     private val _internalLogChannel = Channel<String>(Channel.UNLIMITED)
     private var messageIndex = 0
     private var timeoutJob: Job? = null
-    private val startTime = System.currentTimeMillis()
+    var firstFrameTimestamp by mutableStateOf<Long?>(null)
     
     private val protocolEngine = LinProtocolEngine(
         logger = { addLog("ENGINE: $it") },
@@ -51,6 +51,9 @@ class LinViewModel(application: Application) : AndroidViewModel(application) {
                     state = if (chunk.state == "N_A") "NoAnswer" else "OK"
                 )
                 if (msg.id != 0x00 || chunk.data.size > 1) { // Filter out phantom ID 0 frames
+                    if (firstFrameTimestamp == null) {
+                        firstFrameTimestamp = msg.timestamp
+                    }
                     linMessages.add(0, msg)
                     if (linMessages.size > 1000) linMessages.removeAt(linMessages.size - 1)
                 }
@@ -156,7 +159,10 @@ class LinViewModel(application: Application) : AndroidViewModel(application) {
         // Logic removed for debug
     }
 
-    fun clearMonitor() { linMessages.clear() }
+    fun clearMonitor() { 
+        linMessages.clear() 
+        firstFrameTimestamp = null
+    }
 
     override fun onCleared() { super.onCleared(); disconnect() }
 }

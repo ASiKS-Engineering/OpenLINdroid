@@ -1,4 +1,5 @@
-- [ ] Implement length-aware framing in `LinProtocolEngine.kt`
-- [ ] Update `LinViewModel.kt` for tabular data mapping
-- [ ] Implement tabular UI in `MainActivity.kt`
-- [ ] Verify framing accuracy and UI alignment
+- [x] Update `MainActivity.kt` to use Material 3 theme colors in `MonitorScreen`
+- [x] Redesign `MonitorHeaderCell` and `MonitorRow` for consistent "OpenLINdroid" look
+- [x] Replace hardcoded `Color.White` and `Color.Blue` with `MaterialTheme.colorScheme`
+- [x] Add subtle dividers and proper typography from the theme
+- [x] Verify UI consistency with other screens (Master/Slave)

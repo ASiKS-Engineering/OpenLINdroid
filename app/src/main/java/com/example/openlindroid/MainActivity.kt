@@ -155,29 +155,31 @@ fun StatusHeader(viewModel: LinViewModel) {
 fun MonitorScreen(viewModel: LinViewModel) {
     val messages = viewModel.linMessages
     
-    Column(modifier = Modifier.fillMaxSize().background(Color.White)) {
-        // Table Header
-        Surface(color = Color(0xFFE0E0E0), modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.padding(vertical = 4.dp)) {
-                MonitorHeaderCell("Index", weight = 0.8f)
-                MonitorHeaderCell("Time ...", weight = 1.2f)
-                MonitorHeaderCell("Comport", weight = 1.2f)
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Table Header - Materialized
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(modifier = Modifier.padding(vertical = 8.dp)) {
+                MonitorHeaderCell("Time (ms)", weight = 1.2f)
                 MonitorHeaderCell("State", weight = 1.5f)
                 MonitorHeaderCell("Chk", weight = 1.2f)
-                MonitorHeaderCell("Header", weight = 1.8f)
-                MonitorHeaderCell("Data-Byte", weight = 2.5f)
-                MonitorHeaderCell("ChkS...", weight = 0.8f)
+                MonitorHeaderCell("Header", weight = 2.0f)
+                MonitorHeaderCell("Data-Byte", weight = 3.0f)
+                MonitorHeaderCell("CS", weight = 0.8f)
             }
         }
         
-        HorizontalDivider(thickness = 1.dp, color = Color.Gray)
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
         if (messages.isEmpty()) {
             EmptyState(Icons.Rounded.MonitorHeart, "No LIN messages captured yet")
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(messages, key = { it.index }) { msg ->
-                    MonitorRow(msg)
+                    MonitorRow(msg, viewModel.firstFrameTimestamp ?: msg.timestamp)
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
             }
         }
@@ -186,36 +188,76 @@ fun MonitorScreen(viewModel: LinViewModel) {
 
 @Composable
 fun RowScope.MonitorHeaderCell(text: String, weight: Float) {
-    Box(modifier = Modifier.weight(weight).padding(horizontal = 4.dp)) {
-        Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.Black)
+    Box(modifier = Modifier.weight(weight).padding(horizontal = 6.dp)) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
 @Composable
-fun MonitorRow(msg: LinMessage) {
-    val timeFormatted = String.format(Locale.US, "%.2f", (msg.timestamp % 100000) / 1000.0) 
+fun MonitorRow(msg: LinMessage, referenceTime: Long) {
+    val timeFormatted = (msg.timestamp - referenceTime).toString()
     val isNoAnswer = msg.state == "NoAnswer"
     
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        MonitorCell(msg.index.toString(), weight = 0.8f)
-        MonitorCell(timeFormatted, weight = 1.2f)
-        MonitorCell("COM 1", weight = 1.2f, color = Color.Blue)
-        MonitorCell(if (isNoAnswer) "NoAnswer" else "", weight = 1.5f, color = Color.Blue)
-        MonitorCell(if (isNoAnswer) "---" else msg.checksumModel, weight = 1.2f, color = Color.Blue)
-        MonitorCell("00 55 ${String.format("%02X", msg.pid)}", weight = 1.8f, color = Color.Blue)
-        MonitorCell(msg.data.joinToString(" ") { String.format("%02x", it) }, weight = 2.5f, color = Color.Blue)
-        MonitorCell(String.format("%02x", msg.checksum), weight = 0.8f, color = Color.Blue)
+    val contentColor = if (isNoAnswer) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MonitorCell(timeFormatted, weight = 1.2f, color = MaterialTheme.colorScheme.outline)
+        MonitorCell(
+            text = if (isNoAnswer) "NoAnswer" else "OK", 
+            weight = 1.5f, 
+            color = contentColor,
+            fontWeight = if (isNoAnswer) FontWeight.Bold else FontWeight.Normal
+        )
+        MonitorCell(if (isNoAnswer) "---" else msg.checksumModel, weight = 1.2f, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        
+        // Header always visible
+        MonitorCell(
+            text = "00 55 ${String.format("%02X", msg.pid)}", 
+            weight = 2.0f, 
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Medium
+        )
+        
+        // Data
+        MonitorCell(
+            text = msg.data.joinToString(" ") { String.format("%02X", it) }, 
+            weight = 3.0f, 
+            color = contentColor
+        )
+        
+        // Checksum
+        MonitorCell(
+            text = String.format("%02X", msg.checksum), 
+            weight = 0.8f, 
+            color = MaterialTheme.colorScheme.outline
+        )
     }
 }
 
 @Composable
-fun RowScope.MonitorCell(text: String, weight: Float, color: Color = Color.Black) {
-    Box(modifier = Modifier.weight(weight).padding(horizontal = 4.dp)) {
+fun RowScope.MonitorCell(
+    text: String, 
+    weight: Float, 
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    fontWeight: FontWeight = FontWeight.Normal
+) {
+    Box(modifier = Modifier.weight(weight).padding(horizontal = 6.dp)) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodySmall.copy(
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                fontSize = 11.sp
+                fontSize = 11.sp,
+                fontWeight = fontWeight
             ),
             color = color,
             maxLines = 1
